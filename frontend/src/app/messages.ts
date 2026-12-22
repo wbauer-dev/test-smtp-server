@@ -1,6 +1,7 @@
 import { HttpClient, httpResource } from '@angular/common/http';
-import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { ServerEvents } from './events';
 
 export interface MessageSummary {
   id: string;
@@ -39,10 +40,6 @@ export interface MessageDetail extends MessageSummary {
   parseError: string | null;
 }
 
-export interface ServerInfo {
-  smtpPort: number;
-}
-
 export function messageUrl(id: string): string {
   return `/api/messages/${encodeURIComponent(id)}`;
 }
@@ -73,29 +70,12 @@ export class Messages {
   private readonly http = inject(HttpClient);
   private readonly list = httpResource<MessageSummary[]>(() => '/api/messages', { defaultValue: [] });
 
-  readonly server = httpResource<ServerInfo>(() => '/api/server');
   readonly all = computed(() => (this.list.hasValue() ? this.list.value() : []));
   readonly loading = this.list.isLoading;
   readonly error = this.list.error;
-  /** Whether the event stream is connected. */
-  readonly live = signal(false);
 
   constructor() {
-    if (typeof EventSource === 'undefined') {
-      return;
-    }
-    const events = new EventSource('/api/events');
-    let connectedBefore = false;
-    events.onopen = () => {
-      this.live.set(true);
-      if (connectedBefore) {
-        this.reload(); // changes may have been missed while disconnected
-      }
-      connectedBefore = true;
-    };
-    events.onerror = () => this.live.set(false);
-    events.addEventListener('changed', () => this.reload());
-    inject(DestroyRef).onDestroy(() => events.close());
+    inject(ServerEvents).on('messages', () => this.reload());
   }
 
   reload(): void {

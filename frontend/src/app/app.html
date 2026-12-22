@@ -8,17 +8,15 @@
     </svg>
     Test SMTP Server
   </a>
+  <app-smtp-control />
+  <span class="spacer"></span>
   <span
     class="status"
-    [class.live]="messages.live()"
-    [title]="messages.live() ? 'New mail appears automatically' : 'Not connected to the server'"
+    [class.live]="events.live()"
+    [title]="events.live() ? 'This page updates as soon as something changes' : 'Not connected to the server'"
   >
-    {{ messages.live() ? 'Live' : 'Offline' }}
+    {{ events.live() ? 'Live' : 'Offline' }}
   </span>
-  @if (messages.server.hasValue()) {
-    <span class="smtp">SMTP on port {{ messages.server.value().smtpPort }}</span>
-  }
-  <span class="spacer"></span>
   <button type="button" class="danger" (click)="deleteAll()" [disabled]="messages.all().length === 0">
     Delete all
   </button>

@@ -9,6 +9,7 @@ an `.eml` file, and shows the messages in a web UI. One runnable jar, Java 21 or
 - New mail appears in the UI right away, no reload needed
 - HTML, plain text, headers and raw source of each message; attachments and inline images
 - Envelope sender and recipients are kept, so Bcc recipients are visible too
+- Start and stop the SMTP server, or move it to another port, from the web UI
 - HTML mails run in a sandbox: their scripts never execute, links open in a new tab
 
 ## Run
@@ -26,7 +27,8 @@ printf 'Subject: test\r\n\r\nHello\r\n' | \
 ```
 
 `target/test-smtp-server.jar` is self-contained: backend, dependencies and web UI in one file.
-Every CI build also publishes it; download it from the build's run page under *Artifacts*.
+Every CI build also publishes it: on the build's run page under *Artifacts*, download
+`test-smtp-server.zip`, which holds the jar, this README and the license.
 
 ## Configuration
 
@@ -42,6 +44,9 @@ Spring Boot properties, given as `--name=value` arguments, environment variables
 | `smtp.directory`         | `mails`     | Where messages are stored (created if missing)        |
 | `server.port`            | `8025`      | Port of the web UI and REST API                       |
 | `server.address`         | `127.0.0.1` | Address the web UI listens on                         |
+
+The SMTP server can also be stopped, started and moved to another port in the web UI. Those
+changes last until the application stops; on the next start the configured port applies again.
 
 Both servers listen on loopback only by default. In a container, or when clients connect from
 other hosts, pass `--smtp.bind-address=0.0.0.0 --server.address=0.0.0.0`. There is no
@@ -85,7 +90,9 @@ The rest of the message is stored as received, with line endings normalized to C
 | `GET /api/messages/{id}/raw`                   | The `.eml` file                                |
 | `GET /api/messages/{id}/attachments/{index}`   | One attachment                                 |
 | `DELETE /api/messages/{id}`, `DELETE /api/messages` | Delete one or all messages                |
-| `GET /api/events`                              | Server-sent events: `changed` on every change  |
+| `GET /api/smtp`                                | SMTP status: `running`, `port`, `bindAddress`  |
+| `PUT /api/smtp` with `{"running": false}` or `{"port": 2526}` | Stop, start or move the SMTP server (JSON body; `409` if the port is taken) |
+| `GET /api/events`                              | Server-sent events: `messages` when messages change, `smtp` when the SMTP server does |
 
 Tests can use the API to wait for and inspect mail their code sent.
 

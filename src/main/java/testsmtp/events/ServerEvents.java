@@ -1,4 +1,4 @@
-package testsmtp.messages;
+package testsmtp.events;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -6,20 +6,24 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.EventListener;
-import org.springframework.stereotype.Component;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /**
- * Tells open browser tabs, through server-sent events, that the list of messages changed.
- * Browsers reconnect on their own when a stream times out.
+ * Tells open browser tabs, through server-sent events on {@code /api/events}, what changed:
+ * {@code messages} when the list of messages changed, {@code smtp} when the SMTP server was
+ * started, stopped or moved to another port. Browsers reconnect on their own when a stream times out.
  */
-@Component
-public class MessageEvents {
+@RestController
+public class ServerEvents {
 
     private static final long TIMEOUT_MILLIS = Duration.ofMinutes(30).toMillis();
 
     private final List<SseEmitter> emitters = new CopyOnWriteArrayList<>();
 
+    @GetMapping(path = "/api/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter subscribe() {
         SseEmitter emitter = new SseEmitter(TIMEOUT_MILLIS);
         emitter.onCompletion(() -> emitters.remove(emitter));
@@ -37,10 +41,18 @@ public class MessageEvents {
         return emitter;
     }
 
-    public void changed() {
+    public void messagesChanged() {
+        send("messages");
+    }
+
+    public void smtpChanged() {
+        send("smtp");
+    }
+
+    private void send(String name) {
         for (SseEmitter emitter : emitters) {
             try {
-                emitter.send(SseEmitter.event().name("changed").data(""));
+                emitter.send(SseEmitter.event().name(name).data(""));
             } catch (IOException | IllegalStateException e) {
                 emitters.remove(emitter);
             }

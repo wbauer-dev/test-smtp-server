@@ -1,0 +1,27 @@
+@if (smtp.status(); as status) {
+  <form (submit)="$event.preventDefault(); applyPort()">
+    <span class="state" [class.running]="status.running">SMTP {{ status.running ? 'running' : 'stopped' }}</span>
+    <label>
+      Port
+      <input
+        #port
+        type="number"
+        min="1"
+        max="65535"
+        [value]="portInput()"
+        (input)="portInput.set(port.value)"
+        [attr.aria-invalid]="!portValid()"
+        [title]="status.running ? 'Change the port and press Enter to move the server' : 'Port to start on'"
+      />
+    </label>
+    @if (portChanged()) {
+      <button type="submit" [disabled]="busy()">Apply</button>
+    }
+    <button type="button" [class.danger]="status.running" (click)="toggle()" [disabled]="busy()">
+      {{ status.running ? 'Stop' : 'Start' }}
+    </button>
+  </form>
+  @if (error()) {
+    <span class="error" role="alert">{{ error() }}</span>
+  }
+}

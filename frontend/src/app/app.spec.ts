@@ -31,20 +31,21 @@ describe('App', () => {
       envelopeTo: ['bob@example.com'],
     };
     http.expectOne('/api/messages').flush([message]);
-    http.expectOne('/api/server').flush({ smtpPort: 2525 });
+    http.expectOne('/api/smtp').flush({ running: true, port: 2525, bindAddress: '127.0.0.1' });
     await fixture.whenStable();
 
     const page = fixture.nativeElement as HTMLElement;
     expect(page.querySelector('.item .subject')?.textContent).toContain('Welcome aboard');
     expect(page.querySelector('.item')?.getAttribute('href')).toBe('/messages/20261222-100000-000-0001');
-    expect(page.querySelector('.smtp')?.textContent).toContain('2525');
+    expect(page.querySelector('app-smtp-control .state')?.textContent).toContain('SMTP running');
+    expect(page.querySelector<HTMLInputElement>('app-smtp-control input')?.value).toBe('2525');
   });
 
   it('shows how to send mail when there is none', async () => {
     const fixture = TestBed.createComponent(App);
     TestBed.tick(); // starts the HTTP requests; whenStable() would wait for them
     http.expectOne('/api/messages').flush([]);
-    http.expectOne('/api/server').flush({ smtpPort: 2526 });
+    http.expectOne('/api/smtp').flush({ running: true, port: 2526, bindAddress: '127.0.0.1' });
     await fixture.whenStable();
 
     expect((fixture.nativeElement as HTMLElement).querySelector('.empty')?.textContent).toContain('localhost:2526');
