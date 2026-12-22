@@ -1,11 +1,11 @@
 <header class="topbar">
   <a class="brand" routerLink="/">
-    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-      <path
-        fill="currentColor"
-        d="M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm0 2v.4l8 5.1 8-5.1V7H4Zm16 2.8-7.5 4.8a1 1 0 0 1-1 0L4 9.8V17h16V9.8Z"
-      />
-    </svg>
+    <span class="mark" aria-hidden="true">
+      <svg class="icon" viewBox="0 0 24 24">
+        <rect x="3" y="5.5" width="18" height="13" rx="2.5" />
+        <path d="m4 7.5 8 5.5 8-5.5" />
+      </svg>
+    </span>
     Test SMTP Server
   </a>
   <app-smtp-control />
@@ -18,6 +18,9 @@
     {{ events.live() ? 'Live' : 'Offline' }}
   </span>
   <button type="button" class="danger" (click)="deleteAll()" [disabled]="messages.all().length === 0">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 7h16M10 11v6m4-6v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7" />
+    </svg>
     Delete all
   </button>
 </header>

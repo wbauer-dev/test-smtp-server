@@ -3,8 +3,9 @@ import { DatePipe } from '@angular/common';
 import { Component, computed, DestroyRef, inject, input, linkedSignal } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
 import { Router } from '@angular/router';
+import { Avatar } from '../avatar';
 import { ServerEvents } from '../events';
-import { formatSize } from '../format';
+import { fileType, formatSize, parseAddress } from '../format';
 import { hiddenRecipients, MessageDetail, messageUrl, Messages } from '../messages';
 import { errorMessage } from '../smtp';
 
@@ -12,7 +13,7 @@ type Tab = 'html' | 'text' | 'headers' | 'raw';
 
 @Component({
   selector: 'app-message-view',
-  imports: [DatePipe],
+  imports: [DatePipe, Avatar],
   templateUrl: './message-view.html',
   styleUrl: './message-view.css',
 })
@@ -43,6 +44,8 @@ export class MessageView {
     return cause instanceof HttpErrorResponse && cause.status === 404;
   });
   protected readonly formatSize = formatSize;
+  protected readonly fileType = fileType;
+  protected readonly parseAddress = parseAddress;
   /** Why the last Delete failed; cleared when another message is shown. */
   protected readonly deleteError = linkedSignal<string, string | null>({ source: this.id, computation: () => null });
 
