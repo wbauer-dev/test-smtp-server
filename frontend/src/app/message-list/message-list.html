@@ -1,0 +1,46 @@
+<div class="search">
+  <input
+    #search
+    type="search"
+    placeholder="Search subject, sender, recipient"
+    aria-label="Search messages"
+    [value]="query()"
+    (input)="query.set(search.value)"
+  />
+</div>
+
+@if (messages.error()) {
+  <p class="notice error">Could not load messages.</p>
+}
+
+<nav aria-label="Messages">
+  @for (message of filtered(); track message.id) {
+    <a class="item" [routerLink]="['/messages', message.id]" routerLinkActive="selected" ariaCurrentWhenActive="page">
+      <span class="line">
+        <span class="from">{{ message.from || message.envelopeFrom || '(unknown sender)' }}</span>
+        <time [attr.datetime]="message.received">{{ message.received | date: 'd MMM, HH:mm:ss' }}</time>
+      </span>
+      <span class="subject" [class.none]="!message.subject">{{ message.subject || '(no subject)' }}</span>
+      <span class="to">To: {{ (message.to.length ? message.to : message.envelopeTo).join(', ') }}</span>
+    </a>
+  } @empty {
+    <div class="empty">
+      @if (query()) {
+        <p>No messages match “{{ query() }}”.</p>
+      } @else if (!messages.loading()) {
+        <p>No messages yet.</p>
+        @if (messages.server.hasValue()) {
+          <p class="hint">Send mail to <code>localhost:{{ messages.server.value().smtpPort }}</code>.</p>
+        }
+      }
+    </div>
+  }
+</nav>
+
+<footer>
+  @if (query()) {
+    {{ filtered().length }} of {{ messages.all().length }} messages
+  } @else {
+    {{ messages.all().length }} {{ messages.all().length === 1 ? 'message' : 'messages' }}
+  }
+</footer>

@@ -1,0 +1,32 @@
+<header class="topbar">
+  <a class="brand" routerLink="/">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm0 2v.4l8 5.1 8-5.1V7H4Zm16 2.8-7.5 4.8a1 1 0 0 1-1 0L4 9.8V17h16V9.8Z"
+      />
+    </svg>
+    Test SMTP Server
+  </a>
+  <span
+    class="status"
+    [class.live]="messages.live()"
+    [title]="messages.live() ? 'New mail appears automatically' : 'Not connected to the server'"
+  >
+    {{ messages.live() ? 'Live' : 'Offline' }}
+  </span>
+  @if (messages.server.hasValue()) {
+    <span class="smtp">SMTP on port {{ messages.server.value().smtpPort }}</span>
+  }
+  <span class="spacer"></span>
+  <button type="button" class="danger" (click)="deleteAll()" [disabled]="messages.all().length === 0">
+    Delete all
+  </button>
+</header>
+
+<main class="layout">
+  <app-message-list />
+  <section class="detail-pane">
+    <router-outlet />
+  </section>
+</main>

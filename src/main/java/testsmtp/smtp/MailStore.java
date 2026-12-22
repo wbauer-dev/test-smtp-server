@@ -1,4 +1,4 @@
-package testsmtp;
+package testsmtp.smtp;
 
 import java.io.BufferedOutputStream;
 import java.io.Closeable;
