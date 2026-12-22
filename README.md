@@ -142,6 +142,10 @@ CI publishes `test-smtp-server.zip` (the jar, this README and the license) in th
 git tag v2.0.0 && git push origin v2.0.0
 ```
 
+The tag sets the version of the build: `v2.0.0` builds version `2.0.0`, shown in the startup
+log. A tag with a suffix, such as `v2.1.0-rc1`, becomes a pre-release. Other builds use the
+version in `pom.xml` (`2.0.0-SNAPSHOT`).
+
 ## License
 
 MIT, see [LICENSE](LICENSE).
