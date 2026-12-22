@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    name: Build on Java 11
+    name: Build on Java 21
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -19,11 +19,50 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '11'
+          java-version: '21'
           cache: maven
+
+      # Maven downloads Node itself (cached in ~/.m2); this caches the npm packages.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-
 
       # Maven Central rate-limits shared runners (HTTP 429). Maven retries 429 and 503
       # responses with a growing pause (5 s, 10 s, ...); the default of 3 retries is
       # often not enough.
       - name: Build and test
         run: mvn -B -ntp verify -Daether.connector.http.retryHandler.count=8
+
+      # The build packages the backend, its dependencies and the Angular UI into one
+      # executable jar. Check that the UI is in it and that the jar runs on its own.
+      - name: Smoke test the jar
+        run: |
+          set -euo pipefail
+          jar=target/test-smtp-server.jar
+          unzip -l "$jar" BOOT-INF/classes/static/index.html > /dev/null \
+            || { echo "::error::The web UI is missing from $jar"; exit 1; }
+
+          java -jar "$jar" --smtp.directory="$RUNNER_TEMP/mails" > "$RUNNER_TEMP/server.log" 2>&1 &
+          server=$!
+          trap 'kill $server 2> /dev/null || true' EXIT
+          for i in $(seq 1 60); do
+            curl -sf -o /dev/null http://127.0.0.1:8025/api/server && break
+            sleep 1
+          done
+
+          page=$(curl -sf http://127.0.0.1:8025/) || { cat "$RUNNER_TEMP/server.log"; exit 1; }
+          [[ $page == *'<app-root>'* ]] || { echo "::error::UI page not served"; exit 1; }
+          printf 'Subject: CI smoke test\r\n\r\nHello\r\n' \
+            | curl -sSf smtp://127.0.0.1:2525 --mail-from ci@example.com --mail-rcpt dev@example.com -T -
+          messages=$(curl -sf http://127.0.0.1:8025/api/messages)
+          [[ $messages == *'CI smoke test'* ]] || { echo "::error::Sent message not listed"; exit 1; }
+          echo "Jar runs: UI served, mail received and listed."
+
+      - name: Upload jar
+        uses: actions/upload-artifact@v7
+        with:
+          path: target/test-smtp-server.jar
+          archive: false
+          if-no-files-found: error

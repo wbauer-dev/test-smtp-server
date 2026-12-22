@@ -1,4 +1,4 @@
-package testsmtp;
+package testsmtp.smtp;
 
 import java.io.BufferedOutputStream;
 import java.io.EOFException;
@@ -12,15 +12,22 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** Handles one SMTP connection. Every sender and recipient is accepted. */
 final class SmtpSession implements Runnable {
+
+    private static final Logger log = LoggerFactory.getLogger(SmtpSession.class);
 
     private static final int MAX_COMMAND_LENGTH = 4096;
     private static final int MAX_LINE_BUFFER = Integer.MAX_VALUE - 8;
     private static final int MAX_RECIPIENTS = 1000;
     private static final int TIMEOUT_MILLIS = 5 * 60 * 1000;
     private static final byte[] CRLF = {'\r', '\n'};
+
+    /** A parsed {@code FROM:<address> params} or {@code TO:<address> params} argument. */
+    private record MailPath(String address, String params) { }
 
     private final SmtpServer server;
     private final Socket socket;
@@ -70,46 +77,25 @@ final class SmtpSession implements Runnable {
         String verb = (space < 0 ? line : line.substring(0, space)).toUpperCase(Locale.ROOT);
         String arg = space < 0 ? "" : line.substring(space + 1).trim();
         switch (verb) {
-            case "EHLO":
-            case "HELO":
-                hello(verb.equals("EHLO"), arg);
-                break;
-            case "MAIL":
-                mail(arg);
-                break;
-            case "RCPT":
-                rcpt(arg);
-                break;
-            case "DATA":
-                data();
-                break;
-            case "RSET":
+            case "EHLO", "HELO" -> hello(verb.equals("EHLO"), arg);
+            case "MAIL" -> mail(arg);
+            case "RCPT" -> rcpt(arg);
+            case "DATA" -> data();
+            case "RSET" -> {
                 resetTransaction();
                 reply("250 OK");
-                break;
-            case "NOOP":
-                reply("250 OK");
-                break;
-            case "VRFY":
-                reply("252 Cannot verify user, but will accept message");
-                break;
-            case "AUTH":
-                auth(arg);
-                break;
-            case "STARTTLS":
-                reply("454 TLS not available");
-                break;
-            case "HELP":
-                reply("214 Commands: HELO EHLO MAIL RCPT DATA RSET NOOP VRFY AUTH HELP QUIT");
-                break;
-            case "QUIT":
+            }
+            case "NOOP" -> reply("250 OK");
+            case "VRFY" -> reply("252 Cannot verify user, but will accept message");
+            case "AUTH" -> auth(arg);
+            case "STARTTLS" -> reply("454 TLS not available");
+            case "HELP" -> reply("214 Commands: HELO EHLO MAIL RCPT DATA RSET NOOP VRFY AUTH HELP QUIT");
+            case "QUIT" -> {
                 reply("221 Bye");
                 return false;
-            case "":
-                reply("500 Empty command");
-                break;
-            default:
-                reply("502 Command not implemented");
+            }
+            case "" -> reply("500 Empty command");
+            default -> reply("502 Command not implemented");
         }
         return true;
     }
@@ -135,30 +121,30 @@ final class SmtpSession implements Runnable {
     }
 
     private void mail(String arg) throws IOException {
-        String[] path = parsePath(arg, "FROM:");
+        MailPath path = parsePath(arg, "FROM:");
         if (path == null) {
             reply("501 Syntax: MAIL FROM:<address>");
         } else if (sender != null) {
             reply("503 Sender already specified");
-        } else if (declaredSize(path[1]) > server.maxMessageSize) {
+        } else if (declaredSize(path.params()) > server.maxMessageSize) {
             reply("552 Message exceeds maximum size of " + server.maxMessageSize + " bytes");
         } else {
-            sender = path[0];
+            sender = path.address();
             recipients.clear();
             reply("250 OK");
         }
     }
 
     private void rcpt(String arg) throws IOException {
-        String[] path = parsePath(arg, "TO:");
-        if (path == null || path[0].isEmpty()) {
+        MailPath path = parsePath(arg, "TO:");
+        if (path == null || path.address().isEmpty()) {
             reply("501 Syntax: RCPT TO:<address>");
         } else if (sender == null) {
             reply("503 Need MAIL before RCPT");
         } else if (recipients.size() >= MAX_RECIPIENTS) {
             reply("452 Too many recipients");
         } else {
-            recipients.add(path[0]);
+            recipients.add(path.address());
             reply("250 OK");
         }
     }
@@ -227,11 +213,11 @@ final class SmtpSession implements Runnable {
             if (tooLarge) {
                 reply("552 Message exceeds maximum size of " + maxSize + " bytes");
             } else if (stored == null) {
-                server.log("Error storing message from " + remoteAddress + ": " + storeError);
+                log.error("Error storing message from {}", remoteAddress, storeError);
                 reply("451 Error storing message");
             } else {
-                server.log("Stored " + stored + " from <" + sender + "> to " + recipients
-                        + " (" + size + " bytes) [" + remoteAddress + "]");
+                log.info("Stored {} from <{}> to {} ({} bytes) [{}]", stored, sender, recipients, size, remoteAddress);
+                server.messageStored(stored);
                 reply("250 OK: stored as " + stored);
             }
         } finally {
@@ -266,20 +252,24 @@ final class SmtpSession implements Runnable {
         String[] parts = arg.split(" ", 2);
         String mechanism = parts[0].toUpperCase(Locale.ROOT);
         boolean hasInitialResponse = parts.length > 1;
-        if (mechanism.equals("PLAIN")) {
-            if (!hasInitialResponse && !challenge("334 ")) {
+        switch (mechanism) {
+            case "PLAIN" -> {
+                if (!hasInitialResponse && !challenge("334 ")) {
+                    return;
+                }
+            }
+            case "LOGIN" -> {
+                if (!hasInitialResponse && !challenge("334 VXNlcm5hbWU6")) { // "Username:"
+                    return;
+                }
+                if (!challenge("334 UGFzc3dvcmQ6")) { // "Password:"
+                    return;
+                }
+            }
+            default -> {
+                reply("504 Unrecognized authentication type");
                 return;
             }
-        } else if (mechanism.equals("LOGIN")) {
-            if (!hasInitialResponse && !challenge("334 VXNlcm5hbWU6")) { // "Username:"
-                return;
-            }
-            if (!challenge("334 UGFzc3dvcmQ6")) { // "Password:"
-                return;
-            }
-        } else {
-            reply("504 Unrecognized authentication type");
-            return;
         }
         reply("235 Authentication successful");
     }
@@ -310,8 +300,7 @@ final class SmtpSession implements Runnable {
         out.flush();
     }
 
-    /** Parses {@code FROM:<address> params} or {@code TO:<address> params} into {address, params}. */
-    private static String[] parsePath(String arg, String prefix) {
+    private static MailPath parsePath(String arg, String prefix) {
         if (!arg.regionMatches(true, 0, prefix, 0, prefix.length())) {
             return null;
         }
@@ -330,10 +319,7 @@ final class SmtpSession implements Runnable {
             address = space < 0 ? rest : rest.substring(0, space);
             params = space < 0 ? "" : rest.substring(space + 1).trim();
         }
-        if (hasControlChars(address)) {
-            return null;
-        }
-        return new String[] {address, params};
+        return hasControlChars(address) ? null : new MailPath(address, params);
     }
 
     /** Returns the value of a SIZE= parameter, or -1 if there is none. */
@@ -351,12 +337,6 @@ final class SmtpSession implements Runnable {
     }
 
     private static boolean hasControlChars(String s) {
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (c < 0x20 || c == 0x7f) {
-                return true;
-            }
-        }
-        return false;
+        return s.chars().anyMatch(c -> c < 0x20 || c == 0x7f);
     }
 }

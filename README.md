@@ -2,50 +2,59 @@
 
 [![Build](https://github.com/wbauer-dev/test-smtp-server/actions/workflows/build.yml/badge.svg)](https://github.com/wbauer-dev/test-smtp-server/actions/workflows/build.yml)
 
-A lightweight SMTP server for testing. It accepts every message, delivers nothing, and stores
-each message as an `.eml` file in a directory. No dependencies; runs on Java 11 or newer.
+An SMTP server for testing. It accepts every message, delivers nothing, stores each message as
+an `.eml` file, and shows the messages in a web UI. One runnable jar, Java 21 or newer.
 
-## Build
-
-```sh
-mvn package
-```
-
-This produces `target/test-smtp-server.jar`.
+- SMTP on port **2525**, web UI on **http://localhost:8025**
+- New mail appears in the UI right away, no reload needed
+- HTML, plain text, headers and raw source of each message; attachments and inline images
+- Envelope sender and recipients are kept, so Bcc recipients are visible too
+- HTML mails run in a sandbox: their scripts never execute, links open in a new tab
 
 ## Run
 
 ```sh
-java -jar target/test-smtp-server.jar --dir mails --port 2525
+mvn package
+java -jar target/test-smtp-server.jar
 ```
 
-| Option                  | Default     | Description                                          |
-|-------------------------|-------------|------------------------------------------------------|
-| `-d`, `--dir <path>`    | `mails`     | Directory for received messages (created if missing) |
-| `-p`, `--port <port>`   | `2525`      | Port to listen on                                    |
-| `-b`, `--bind <addr>`   | loopback    | Address to listen on; `0.0.0.0` for all interfaces   |
-| `--hostname <name>`     | `localhost` | Name in the greeting and `Received` header           |
-| `--max-size <size>`     | `50M`       | Larger messages are rejected with `552`              |
-| `-q`, `--quiet`         |             | Do not log received messages                         |
-
-By default the server listens on loopback only. Pass `--bind 0.0.0.0` when clients
-connect from other hosts or containers.
-
-Send a test message with curl:
+Then send mail to `localhost:2525` and open http://localhost:8025. For example with curl:
 
 ```sh
 printf 'Subject: test\r\n\r\nHello\r\n' | \
   curl smtp://localhost:2525 --mail-from a@example.com --mail-rcpt b@example.com -T -
 ```
 
+`target/test-smtp-server.jar` is self-contained: backend, dependencies and web UI in one file.
+Every CI build also publishes it; download it from the build's run page under *Artifacts*.
+
+## Configuration
+
+Spring Boot properties, given as `--name=value` arguments, environment variables
+(`SMTP_PORT=2526`) or in an `application.properties` next to the jar.
+
+| Property                 | Default     | Description                                           |
+|--------------------------|-------------|-------------------------------------------------------|
+| `smtp.port`              | `2525`      | SMTP port; `0` picks a free one                       |
+| `smtp.bind-address`      | `127.0.0.1` | Address the SMTP server listens on                    |
+| `smtp.hostname`          | `localhost` | Name in the SMTP greeting and `Received` header       |
+| `smtp.max-message-size`  | `50MB`      | Larger messages are rejected with `552`               |
+| `smtp.directory`         | `mails`     | Where messages are stored (created if missing)        |
+| `server.port`            | `8025`      | Port of the web UI and REST API                       |
+| `server.address`         | `127.0.0.1` | Address the web UI listens on                         |
+
+Both servers listen on loopback only by default. In a container, or when clients connect from
+other hosts, pass `--smtp.bind-address=0.0.0.0 --server.address=0.0.0.0`. There is no
+authentication on the web UI, so only do that on networks you trust.
+
 ## Stored messages
 
 Each message becomes one file named `yyyyMMdd-HHmmss-SSS-NNNN.eml`, so sorting by name gives
 arrival order. A file is written under a hidden temp name and renamed when complete, so a
-visible `.eml` file is never half-written.
+visible `.eml` file is never half-written. Messages already in the directory show up in the UI,
+and deleting a message in the UI deletes its file.
 
-The server adds these headers at the top, so the envelope is kept (including Bcc
-recipients, which do not appear in the message headers):
+The server adds these headers at the top, so the envelope is kept:
 
 ```
 Return-Path: <sender@example.com>
@@ -66,14 +75,44 @@ The rest of the message is stored as received, with line endings normalized to C
 - `AUTH PLAIN` and `AUTH LOGIN`: any user name and password are accepted
 - No TLS: `STARTTLS` is answered with `454`. Configure clients for plain SMTP.
 
-## Embedding in tests
+## REST API
+
+| Request                                        | Result                                         |
+|------------------------------------------------|------------------------------------------------|
+| `GET /api/messages`                            | All messages, newest first                     |
+| `GET /api/messages/{id}`                       | Parsed message: headers, text, attachments     |
+| `GET /api/messages/{id}/html`                  | HTML body, sandboxed                           |
+| `GET /api/messages/{id}/raw`                   | The `.eml` file                                |
+| `GET /api/messages/{id}/attachments/{index}`   | One attachment                                 |
+| `DELETE /api/messages/{id}`, `DELETE /api/messages` | Delete one or all messages                |
+| `GET /api/events`                              | Server-sent events: `changed` on every change  |
+
+Tests can use the API to wait for and inspect mail their code sent.
+
+## Embedding the SMTP server in tests
+
+The SMTP server is a plain class without Spring, usable on its own:
 
 ```java
-SmtpServer server = new SmtpServer(Paths.get("target/mails")).port(0).quiet(true);
+SmtpServer server = new SmtpServer(Path.of("target/mails")).port(0);
 server.start();
 int port = server.getPort();   // free port chosen by port(0)
 // ... send mail to localhost:port, then read the .eml files ...
 server.close();
+```
+
+## Development
+
+The backend is a Spring Boot app in `src/`; the UI is an Angular app in `frontend/`.
+`mvn package` builds both: it downloads its own Node.js, builds and tests the frontend, and
+puts it into the jar. Skip the frontend with `-Dskip.npm -Dskip.installnodenpm`.
+
+To work on the UI with live reload, start the backend, then the Angular dev server, which
+forwards `/api` to port 8025:
+
+```sh
+java -jar target/test-smtp-server.jar
+cd frontend && npm install && npm start     # http://localhost:4200
 ```
 
 ## License

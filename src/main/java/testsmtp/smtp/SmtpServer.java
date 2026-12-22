@@ -1,4 +1,4 @@
-package testsmtp;
+package testsmtp.smtp;
 
 import java.io.Closeable;
 import java.io.IOException;
@@ -7,22 +7,22 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.file.Path;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Lightweight SMTP server for tests. It accepts every message, delivers nothing, and stores each
- * message as an .eml file in a directory.
+ * message as an .eml file in a directory. Each connection is handled on its own virtual thread.
  *
  * <pre>{@code
- * SmtpServer server = new SmtpServer(Paths.get("target/mails")).port(0);
+ * SmtpServer server = new SmtpServer(Path.of("target/mails")).port(0);
  * server.start();
  * int port = server.getPort();
  * // ... send mail to localhost:port ...
@@ -34,12 +34,12 @@ public final class SmtpServer implements Closeable {
     public static final int DEFAULT_PORT = 2525;
     public static final long DEFAULT_MAX_MESSAGE_SIZE = 50L * 1024 * 1024;
 
-    private static final DateTimeFormatter LOG_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS");
+    private static final Logger log = LoggerFactory.getLogger(SmtpServer.class);
 
     private final Path directory;
     private InetAddress bindAddress = InetAddress.getLoopbackAddress();
     private int port = DEFAULT_PORT;
-    private boolean quiet;
+    private Consumer<String> messageListener = fileName -> { };
     String hostname = "localhost";
     long maxMessageSize = DEFAULT_MAX_MESSAGE_SIZE;
 
@@ -88,10 +88,10 @@ public final class SmtpServer implements Closeable {
         return this;
     }
 
-    /** Turns off logging to standard output. */
-    public SmtpServer quiet(boolean quiet) {
+    /** Called with the file name of each stored message, on the thread of its SMTP session. */
+    public SmtpServer onMessageStored(Consumer<String> listener) {
         checkNotStarted();
-        this.quiet = quiet;
+        this.messageListener = Objects.requireNonNull(listener, "listener");
         return this;
     }
 
@@ -107,16 +107,10 @@ public final class SmtpServer implements Closeable {
             throw e;
         }
         serverSocket = socket;
-        AtomicInteger threads = new AtomicInteger();
-        sessions = Executors.newCachedThreadPool(task -> {
-            Thread thread = new Thread(task, "smtp-session-" + threads.incrementAndGet());
-            thread.setDaemon(true);
-            return thread;
-        });
-        acceptor = new Thread(this::acceptLoop, "smtp-acceptor");
-        acceptor.start();
-        log("Listening on " + bindAddress.getHostAddress() + ":" + getPort()
-                + ", storing messages in " + directory.toAbsolutePath());
+        sessions = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("smtp-session-", 1).factory());
+        acceptor = Thread.ofPlatform().name("smtp-acceptor").start(this::acceptLoop);
+        log.info("SMTP server listening on {}:{}, storing messages in {}",
+                bindAddress.getHostAddress(), getPort(), directory.toAbsolutePath());
     }
 
     /** The port the server listens on; useful after {@code port(0)}. */
@@ -148,7 +142,7 @@ public final class SmtpServer implements Closeable {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
-        log("Stopped");
+        log.info("SMTP server stopped");
     }
 
     private void acceptLoop() {
@@ -160,7 +154,7 @@ public final class SmtpServer implements Closeable {
                 if (closed) {
                     return;
                 }
-                log("Accept failed: " + e.getMessage());
+                log.warn("Accepting an SMTP connection failed: {}", e.getMessage());
                 try {
                     Thread.sleep(100);
                 } catch (InterruptedException interrupted) {
@@ -180,15 +174,17 @@ public final class SmtpServer implements Closeable {
         }
     }
 
+    void messageStored(String fileName) {
+        try {
+            messageListener.accept(fileName);
+        } catch (RuntimeException e) {
+            log.warn("Message listener failed for {}", fileName, e);
+        }
+    }
+
     void release(Socket socket) {
         connections.remove(socket);
         closeQuietly(socket);
-    }
-
-    void log(String message) {
-        if (!quiet) {
-            System.out.println(LocalDateTime.now().format(LOG_TIME) + " " + message);
-        }
     }
 
     private void checkNotStarted() {

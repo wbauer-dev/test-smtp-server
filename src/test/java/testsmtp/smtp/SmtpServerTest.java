@@ -1,4 +1,4 @@
-package testsmtp;
+package testsmtp.smtp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -31,7 +31,7 @@ class SmtpServerTest {
 
     @BeforeEach
     void startServer() throws IOException {
-        server = new SmtpServer(dir).port(0).maxMessageSize(10_000).quiet(true);
+        server = new SmtpServer(dir).port(0).maxMessageSize(10_000);
         server.start();
     }
 

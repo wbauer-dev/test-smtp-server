@@ -1,0 +1,100 @@
+@if (detail.hasValue()) {
+  @let m = detail.value();
+  <header>
+    <div class="title">
+      <h1 [class.none]="!m.subject">{{ m.subject || '(no subject)' }}</h1>
+      <div class="actions">
+        <a class="button" [href]="rawUrl()" download>Download .eml</a>
+        <button type="button" class="danger" (click)="delete()">Delete</button>
+      </div>
+    </div>
+    <dl>
+      <dt>From</dt>
+      <dd>{{ m.from || '—' }}</dd>
+      <dt>To</dt>
+      <dd>{{ m.to.join(', ') || '—' }}</dd>
+      @if (m.cc.length) {
+        <dt>Cc</dt>
+        <dd>{{ m.cc.join(', ') }}</dd>
+      }
+      @if (bcc().length) {
+        <dt>Bcc</dt>
+        <dd>{{ bcc().join(', ') }} <span class="note">(envelope only)</span></dd>
+      }
+      @if (m.replyTo.length) {
+        <dt>Reply-To</dt>
+        <dd>{{ m.replyTo.join(', ') }}</dd>
+      }
+      <dt>Date</dt>
+      <dd>{{ m.date || '—' }}</dd>
+      <dt>Received</dt>
+      <dd>{{ m.received | date: 'medium' }} · {{ formatSize(m.size) }}</dd>
+      <dt>Envelope</dt>
+      <dd class="envelope">MAIL FROM:&lt;{{ m.envelopeFrom }}&gt; · RCPT TO: {{ m.envelopeTo.join(', ') }}</dd>
+    </dl>
+    @if (m.attachments.length) {
+      <ul class="attachments" aria-label="Attachments">
+        @for (a of m.attachments; track a.index) {
+          <li>
+            <a [href]="attachmentUrl(a.index)" download>{{ a.filename }}</a>
+            <span class="note">{{ a.contentType }} · {{ formatSize(a.size) }}{{ a.contentId ? ' · inline' : '' }}</span>
+          </li>
+        }
+      </ul>
+    }
+    @if (m.parseError) {
+      <p class="notice error">Parts of this message could not be read: {{ m.parseError }}</p>
+    }
+  </header>
+
+  <div class="tabs" role="tablist">
+    @if (m.hasHtml) {
+      <button type="button" role="tab" [attr.aria-selected]="tab() === 'html'" (click)="tab.set('html')">HTML</button>
+    }
+    <button type="button" role="tab" [attr.aria-selected]="tab() === 'text'" (click)="tab.set('text')">Text</button>
+    <button type="button" role="tab" [attr.aria-selected]="tab() === 'headers'" (click)="tab.set('headers')">
+      Headers
+    </button>
+    <button type="button" role="tab" [attr.aria-selected]="tab() === 'raw'" (click)="tab.set('raw')">Raw</button>
+  </div>
+
+  <div class="panel" role="tabpanel">
+    @switch (tab()) {
+      @case ('html') {
+        <iframe [src]="htmlUrl()" sandbox="allow-popups allow-popups-to-escape-sandbox" title="HTML body"></iframe>
+      }
+      @case ('text') {
+        @if (m.text !== null) {
+          <pre>{{ m.text }}</pre>
+        } @else {
+          <p class="notice">This message has no plain text part.</p>
+        }
+      }
+      @case ('headers') {
+        <table>
+          @for (header of m.headers; track $index) {
+            <tr>
+              <th scope="row">{{ header.name }}</th>
+              <td>{{ header.value }}</td>
+            </tr>
+          }
+        </table>
+      }
+      @case ('raw') {
+        @if (raw.hasValue()) {
+          <pre>{{ raw.value() }}</pre>
+        } @else if (raw.error()) {
+          <p class="notice error">Could not load the raw message.</p>
+        } @else {
+          <p class="notice">Loading…</p>
+        }
+      }
+    }
+  </div>
+} @else if (notFound()) {
+  <div class="placeholder"><p>This message no longer exists.</p></div>
+} @else if (detail.error()) {
+  <div class="placeholder"><p>Could not load this message.</p></div>
+} @else {
+  <div class="placeholder"><p>Loading…</p></div>
+}
