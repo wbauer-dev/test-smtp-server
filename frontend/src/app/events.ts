@@ -28,9 +28,19 @@ export class ServerEvents {
     inject(DestroyRef).onDestroy(() => source.close());
   }
 
-  /** Calls the handler on each event of this type, and after a reconnect. */
-  on(type: ServerEventType, handler: () => void): void {
+  /**
+   * Calls the handler on each event of this type, and after a reconnect, until the returned
+   * function is called.
+   */
+  on(type: ServerEventType, handler: () => void): () => void {
     this.source?.addEventListener(type, handler);
     this.handlers.push(handler);
+    return () => {
+      this.source?.removeEventListener(type, handler);
+      const index = this.handlers.indexOf(handler);
+      if (index >= 0) {
+        this.handlers.splice(index, 1);
+      }
+    };
   }
 }

@@ -1,4 +1,4 @@
-import { HttpClient, httpResource } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, httpResource } from '@angular/common/http';
 import { computed, inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ServerEvents } from './events';
@@ -82,8 +82,15 @@ export class Messages {
     this.list.reload();
   }
 
+  /** Deletes a message. One that no longer exists, e.g. deleted in another tab, counts as deleted. */
   async delete(id: string): Promise<void> {
-    await firstValueFrom(this.http.delete(messageUrl(id)));
+    try {
+      await firstValueFrom(this.http.delete(messageUrl(id)));
+    } catch (error) {
+      if (!(error instanceof HttpErrorResponse && error.status === 404)) {
+        throw error;
+      }
+    }
     this.reload();
   }
 
