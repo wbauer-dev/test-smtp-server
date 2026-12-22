@@ -13,7 +13,8 @@
 
   <groupId>testsmtp</groupId>
   <artifactId>test-smtp-server</artifactId>
-  <version>2.0.0-SNAPSHOT</version>
+  <!-- Set from the tag for release builds: -Drevision=2.0.0 -->
+  <version>${revision}</version>
   <packaging>jar</packaging>
 
   <name>Test SMTP Server</name>
@@ -33,6 +34,7 @@
   </scm>
 
   <properties>
+    <revision>2.0.0-SNAPSHOT</revision>
     <java.version>21</java.version>
     <node.version>v26.15.1</node.version>
     <frontend-maven-plugin.version>2.0.2</frontend-maven-plugin.version>

@@ -32,9 +32,19 @@ jobs:
 
       # Maven Central rate-limits shared runners (HTTP 429). Maven retries 429 and 503
       # responses with a growing pause (5 s, 10 s, ...); the default of 3 retries is
-      # often not enough.
+      # often not enough. A version tag sets the version: tag v2.0.0 builds 2.0.0.
       - name: Build and test
-        run: mvn -B -ntp verify -Daether.connector.http.retryHandler.count=8
+        run: |
+          args=(-B -ntp verify -Daether.connector.http.retryHandler.count=8)
+          if [[ $GITHUB_REF == refs/tags/v* ]]; then
+            version=${GITHUB_REF_NAME#v}
+            if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+              echo "::error::Tag $GITHUB_REF_NAME is not a version like v2.0.0 or v2.1.0-rc1"
+              exit 1
+            fi
+            args+=(-Drevision="$version")
+          fi
+          mvn "${args[@]}"
 
       # The build packages the backend, its dependencies and the Angular UI into one
       # executable jar. Check that the UI is in it and that the jar runs on its own.
@@ -44,6 +54,12 @@ jobs:
           jar=target/test-smtp-server.jar
           unzip -l "$jar" BOOT-INF/classes/static/index.html > /dev/null \
             || { echo "::error::The web UI is missing from $jar"; exit 1; }
+          version=$(unzip -p "$jar" META-INF/MANIFEST.MF | sed -n 's/^Implementation-Version: *//p' | tr -d '\r')
+          echo "Jar version: $version"
+          if [[ $GITHUB_REF == refs/tags/v* && $version != "${GITHUB_REF_NAME#v}" ]]; then
+            echo "::error::Jar version $version does not match tag $GITHUB_REF_NAME"
+            exit 1
+          fi
 
           java -jar "$jar" --smtp.directory="$RUNNER_TEMP/mails" > "$RUNNER_TEMP/server.log" 2>&1 &
           server=$!
@@ -108,7 +124,12 @@ jobs:
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" test-smtp-server.zip --clobber
           else
-            gh release create "$GITHUB_REF_NAME" test-smtp-server.zip --verify-tag \
+            # v2.1.0-rc1 and the like become pre-releases, so they never count as "Latest".
+            prerelease=()
+            if [[ $GITHUB_REF_NAME == *-* ]]; then
+              prerelease=(--prerelease)
+            fi
+            gh release create "$GITHUB_REF_NAME" test-smtp-server.zip --verify-tag "${prerelease[@]}" \
               --title "$GITHUB_REF_NAME" --generate-notes
           fi
 
