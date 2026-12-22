@@ -8,6 +8,9 @@
         <button type="button" class="danger" (click)="delete()">Delete</button>
       </div>
     </div>
+    @if (deleteError()) {
+      <p class="notice error" role="alert">Could not delete this message: {{ deleteError() }}</p>
+    }
     <dl>
       <dt>From</dt>
       <dd>{{ m.from || '—' }}</dd>

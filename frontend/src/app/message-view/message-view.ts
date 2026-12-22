@@ -1,10 +1,12 @@
 import { HttpErrorResponse, httpResource } from '@angular/common/http';
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject, input, linkedSignal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, input, linkedSignal } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
 import { Router } from '@angular/router';
+import { ServerEvents } from '../events';
 import { formatSize } from '../format';
 import { hiddenRecipients, MessageDetail, messageUrl, Messages } from '../messages';
+import { errorMessage } from '../smtp';
 
 type Tab = 'html' | 'text' | 'headers' | 'raw';
 
@@ -23,9 +25,9 @@ export class MessageView {
   private readonly sanitizer = inject(DomSanitizer);
 
   protected readonly detail = httpResource<MessageDetail>(() => messageUrl(this.id()));
-  protected readonly tab = linkedSignal<Tab>(() =>
-    this.detail.hasValue() && this.detail.value().hasHtml ? 'html' : 'text',
-  );
+  /** Stays the same while the message is reloaded, so the open tab does not reset. */
+  private readonly hasHtml = computed(() => this.detail.hasValue() && this.detail.value().hasHtml);
+  protected readonly tab = linkedSignal<Tab>(() => (this.hasHtml() ? 'html' : 'text'));
   /** Loaded only when the Raw tab is open. */
   protected readonly raw = httpResource.text(() => (this.tab() === 'raw' ? `${messageUrl(this.id())}/raw` : undefined));
 
@@ -41,6 +43,15 @@ export class MessageView {
     return cause instanceof HttpErrorResponse && cause.status === 404;
   });
   protected readonly formatSize = formatSize;
+  /** Why the last Delete failed; cleared when another message is shown. */
+  protected readonly deleteError = linkedSignal<string, string | null>({ source: this.id, computation: () => null });
+
+  constructor() {
+    // Asks the server again whenever messages change, so a message deleted elsewhere (another
+    // tab, Delete all, the .eml file removed) shows as gone instead of lingering.
+    const off = inject(ServerEvents).on('messages', () => this.detail.reload());
+    inject(DestroyRef).onDestroy(off);
+  }
 
   protected attachmentUrl(index: number): string {
     return `${messageUrl(this.id())}/attachments/${index}`;
@@ -51,7 +62,13 @@ export class MessageView {
     const list = this.messages.all();
     const index = list.findIndex((m) => m.id === this.id());
     const next = index < 0 ? undefined : (list[index + 1] ?? list[index - 1]);
-    await this.messages.delete(this.id());
+    this.deleteError.set(null);
+    try {
+      await this.messages.delete(this.id());
+    } catch (error) {
+      this.deleteError.set(errorMessage(error));
+      return;
+    }
     await this.router.navigate(next ? ['/messages', next.id] : ['/']);
   }
 }
