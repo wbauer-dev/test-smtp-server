@@ -25,6 +25,9 @@ printf 'Subject: test\r\n\r\nHello\r\n' | \
   curl smtp://localhost:2525 --mail-from a@example.com --mail-rcpt b@example.com -T -
 ```
 
+`target/test-smtp-server.jar` is self-contained: backend, dependencies and web UI in one file.
+Every CI build also publishes it; download it from the build's run page under *Artifacts*.
+
 ## Configuration
 
 Spring Boot properties, given as `--name=value` arguments, environment variables
