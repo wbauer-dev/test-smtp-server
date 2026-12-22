@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -126,8 +127,42 @@ class MessageRepositoryTest {
         assertTrue(Files.exists(dir.resolve("not-a-message.txt")), "other files stay");
     }
 
+    /**
+     * Windows cannot delete a file that is open, so reading a message must leave its file closed.
+     * Linux can, so there the test also looks at the files this process has open.
+     */
+    @Test
+    void closesTheFileAfterReading() throws IOException {
+        repository.list();
+        repository.detail(ID);
+        repository.html(ID);
+        repository.attachment(ID, 1);
+        repository.inlinePart(ID, "logo@example");
+
+        assertFalse(isOpen(dir.resolve(ID + ".eml")), "the message file is still open");
+        assertTrue(repository.delete(ID));
+    }
+
     @Test
     void addsBaseTargetWithoutHeadElement() {
         assertEquals("<base target=\"_blank\"><p>Hi</p>", MessageRepository.prepareHtml("<p>Hi</p>"));
+    }
+
+    /** Whether this process has the file open; false where the system does not say (no /proc). */
+    private static boolean isOpen(Path file) throws IOException {
+        Path descriptors = Path.of("/proc/self/fd");
+        if (!Files.isDirectory(descriptors)) {
+            return false;
+        }
+        Path target = file.toRealPath();
+        try (Stream<Path> stream = Files.list(descriptors)) {
+            return stream.anyMatch(descriptor -> {
+                try {
+                    return Files.readSymbolicLink(descriptor).equals(target);
+                } catch (IOException e) {
+                    return false; // closed meanwhile
+                }
+            });
+        }
     }
 }

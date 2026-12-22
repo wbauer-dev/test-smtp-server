@@ -17,6 +17,7 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.RandomAccessFile;
 import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -215,12 +216,37 @@ public class MessageRepository {
         if (file == null) {
             return Optional.empty();
         }
-        try (SharedFileInputStream in = new SharedFileInputStream(file.toFile())) {
+        try (MessageFile in = new MessageFile(file)) {
             return Optional.ofNullable(reader.read(new MimeMessage(session, in), file));
         } catch (FileNotFoundException | NoSuchFileException e) {
             return Optional.empty();
         } catch (MessagingException e) {
             throw new IOException("Cannot parse message " + id + ": " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * A message file that is really closed when closed. A plain SharedFileInputStream stays open
+     * as long as the streams the parsed message keeps for its parts, which are never closed, until
+     * garbage collection; until then Windows cannot delete the message. The readers return data
+     * that is read completely, so nothing needs the file afterwards.
+     */
+    private static final class MessageFile extends SharedFileInputStream {
+
+        MessageFile(Path file) throws IOException {
+            super(file.toFile());
+        }
+
+        @Override
+        public void close() throws IOException {
+            RandomAccessFile file = in; // the file all part streams share
+            try {
+                super.close();
+            } finally {
+                if (file != null) {
+                    file.close();
+                }
+            }
         }
     }
 
