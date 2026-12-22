@@ -15,8 +15,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
-import testsmtp.smtp.SmtpServer;
+import testsmtp.events.ServerEvents;
 
 @RestController
 @RequestMapping("/api")
@@ -35,26 +34,11 @@ class MessageController {
     private static final MediaType MESSAGE_RFC822 = MediaType.parseMediaType("message/rfc822");
 
     private final MessageRepository messages;
-    private final MessageEvents events;
-    private final SmtpServer smtpServer;
+    private final ServerEvents events;
 
-    MessageController(MessageRepository messages, MessageEvents events, SmtpServer smtpServer) {
+    MessageController(MessageRepository messages, ServerEvents events) {
         this.messages = messages;
         this.events = events;
-        this.smtpServer = smtpServer;
-    }
-
-    record ServerInfo(int smtpPort) {
-    }
-
-    @GetMapping("/server")
-    ServerInfo server() {
-        return new ServerInfo(smtpServer.getPort());
-    }
-
-    @GetMapping(path = "/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    SseEmitter events() {
-        return events.subscribe();
     }
 
     @GetMapping("/messages")
@@ -104,14 +88,14 @@ class MessageController {
         if (!messages.delete(id)) {
             return ResponseEntity.notFound().build();
         }
-        events.changed();
+        events.messagesChanged();
         return ResponseEntity.noContent().build();
     }
 
     @DeleteMapping("/messages")
     ResponseEntity<Void> deleteAll() throws IOException {
         messages.deleteAll();
-        events.changed();
+        events.messagesChanged();
         return ResponseEntity.noContent().build();
     }
 

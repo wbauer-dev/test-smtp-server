@@ -16,6 +16,7 @@
 }
 
 .brand {
+  margin-right: 10px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -49,11 +50,6 @@
   background: var(--ok);
 }
 
-.smtp {
-  font-size: 12px;
-  color: var(--muted);
-}
-
 .spacer {
   flex: 1;
 }
@@ -74,12 +70,18 @@
 }
 
 @media (max-width: 800px) {
+  .topbar {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 8px 16px;
+  }
+
+  .status {
+    display: none;
+  }
+
   .layout {
     grid-template-columns: 1fr;
     grid-template-rows: 40vh 1fr;
-  }
-
-  .smtp {
-    display: none;
   }
 }

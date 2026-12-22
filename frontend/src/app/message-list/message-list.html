@@ -29,8 +29,12 @@
         <p>No messages match “{{ query() }}”.</p>
       } @else if (!messages.loading()) {
         <p>No messages yet.</p>
-        @if (messages.server.hasValue()) {
-          <p class="hint">Send mail to <code>localhost:{{ messages.server.value().smtpPort }}</code>.</p>
+        @if (smtp.status(); as status) {
+          @if (status.running) {
+            <p class="hint">Send mail to <code>localhost:{{ status.port }}</code>.</p>
+          } @else {
+            <p class="hint">The SMTP server is stopped. Start it in the top bar.</p>
+          }
         }
       }
     </div>
