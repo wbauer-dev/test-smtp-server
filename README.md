@@ -12,7 +12,17 @@ an `.eml` file, and shows the messages in a web UI. One runnable jar, Java 21 or
 - Start and stop the SMTP server, or move it to another port, from the web UI
 - HTML mails run in a sandbox: their scripts never execute, links open in a new tab
 
-## Run
+## Download
+
+No build needed: download `test-smtp-server.zip`, unzip it and run
+`java -jar test-smtp-server.jar` (Java 21 or newer). No GitHub account required.
+
+- Newest version: https://github.com/wbauer-dev/test-smtp-server/releases/latest/download/test-smtp-server.zip
+- Newest build of `main`: https://github.com/wbauer-dev/test-smtp-server/releases/download/latest-main/test-smtp-server.zip
+
+All versions are on the [releases page](https://github.com/wbauer-dev/test-smtp-server/releases).
+
+## Build and run
 
 ```sh
 mvn package
@@ -27,8 +37,6 @@ printf 'Subject: test\r\n\r\nHello\r\n' | \
 ```
 
 `target/test-smtp-server.jar` is self-contained: backend, dependencies and web UI in one file.
-Every CI build also publishes it: on the build's run page under *Artifacts*, download
-`test-smtp-server.zip`, which holds the jar, this README and the license.
 
 ## Configuration
 
@@ -120,6 +128,18 @@ forwards `/api` to port 8025:
 ```sh
 java -jar target/test-smtp-server.jar
 cd frontend && npm install && npm start     # http://localhost:4200
+```
+
+### Releasing
+
+CI publishes `test-smtp-server.zip` (the jar, this README and the license) in three places:
+
+- every build, as a build artifact on its run page (downloading needs a GitHub login);
+- every push to `main`, in the pre-release `latest-main`, replacing the previous build;
+- every version tag, as a release of its own:
+
+```sh
+git tag v2.0.0 && git push origin v2.0.0
 ```
 
 ## License
