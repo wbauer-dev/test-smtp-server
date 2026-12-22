@@ -60,9 +60,16 @@ jobs:
           [[ $messages == *'CI smoke test'* ]] || { echo "::error::Sent message not listed"; exit 1; }
           echo "Jar runs: UI served, mail received and listed."
 
-      - name: Upload jar
+      # Published as test-smtp-server.zip rather than a bare .jar: web filters often block
+      # .jar downloads but let zip archives through. The license travels with the jar.
+      - name: Package
+        run: |
+          mkdir -p "$RUNNER_TEMP/package"
+          cp target/test-smtp-server.jar README.md LICENSE "$RUNNER_TEMP/package/"
+
+      - name: Upload
         uses: actions/upload-artifact@v7
         with:
-          path: target/test-smtp-server.jar
-          archive: false
+          name: test-smtp-server
+          path: ${{ runner.temp }}/package/
           if-no-files-found: error

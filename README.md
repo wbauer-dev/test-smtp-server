@@ -27,7 +27,8 @@ printf 'Subject: test\r\n\r\nHello\r\n' | \
 ```
 
 `target/test-smtp-server.jar` is self-contained: backend, dependencies and web UI in one file.
-Every CI build also publishes it; download it from the build's run page under *Artifacts*.
+Every CI build also publishes it: on the build's run page under *Artifacts*, download
+`test-smtp-server.zip`, which holds the jar, this README and the license.
 
 ## Configuration
 
