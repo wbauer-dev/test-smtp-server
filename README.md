@@ -1,5 +1,7 @@
 # test-smtp-server
 
+[![Build](https://github.com/wbauer-dev/test-smtp-server/actions/workflows/build.yml/badge.svg)](https://github.com/wbauer-dev/test-smtp-server/actions/workflows/build.yml)
+
 A lightweight SMTP server for testing. It accepts every message, delivers nothing, and stores
 each message as an `.eml` file in a directory. No dependencies; runs on Java 11 or newer.
 
