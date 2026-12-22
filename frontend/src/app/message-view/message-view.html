@@ -1,19 +1,42 @@
 @if (detail.hasValue()) {
   @let m = detail.value();
+  @let from = m.from || m.envelopeFrom || '';
+  @let sender = parseAddress(from);
   <header>
     <div class="title">
       <h1 [class.none]="!m.subject">{{ m.subject || '(no subject)' }}</h1>
       <div class="actions">
-        <a class="button" [href]="rawUrl()" download>Download .eml</a>
-        <button type="button" class="danger" (click)="delete()">Delete</button>
+        <a class="button" [href]="rawUrl()" download>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14" /></svg>
+          Download .eml
+        </a>
+        <button type="button" class="danger" (click)="delete()">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 7h16M10 11v6m4-6v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7" />
+          </svg>
+          Delete
+        </button>
       </div>
     </div>
     @if (deleteError()) {
       <p class="notice error" role="alert">Could not delete this message: {{ deleteError() }}</p>
     }
+
+    <div class="sender">
+      <app-avatar [address]="from" [size]="40" />
+      <div class="who">
+        <span class="name">{{ sender.name || sender.address || '(unknown sender)' }}</span>
+        @if (sender.name) {
+          <span class="address">{{ sender.address }}</span>
+        }
+      </div>
+      <div class="received">
+        <time [attr.datetime]="m.received">{{ m.received | date: 'medium' }}</time>
+        <span>{{ formatSize(m.size) }}</span>
+      </div>
+    </div>
+
     <dl>
-      <dt>From</dt>
-      <dd>{{ m.from || '—' }}</dd>
       <dt>To</dt>
       <dd>{{ m.to.join(', ') || '—' }}</dd>
       @if (m.cc.length) {
@@ -30,17 +53,21 @@
       }
       <dt>Date</dt>
       <dd>{{ m.date || '—' }}</dd>
-      <dt>Received</dt>
-      <dd>{{ m.received | date: 'medium' }} · {{ formatSize(m.size) }}</dd>
       <dt>Envelope</dt>
       <dd class="envelope">MAIL FROM:&lt;{{ m.envelopeFrom }}&gt; · RCPT TO: {{ m.envelopeTo.join(', ') }}</dd>
     </dl>
+
     @if (m.attachments.length) {
       <ul class="attachments" aria-label="Attachments">
         @for (a of m.attachments; track a.index) {
           <li>
-            <a [href]="attachmentUrl(a.index)" download>{{ a.filename }}</a>
-            <span class="note">{{ a.contentType }} · {{ formatSize(a.size) }}{{ a.contentId ? ' · inline' : '' }}</span>
+            <a [href]="attachmentUrl(a.index)" download [title]="'Download ' + a.filename">
+              <span class="type">{{ fileType(a.filename) }}</span>
+              <span class="file">
+                <span class="filename">{{ a.filename }}</span>
+                <span class="note">{{ a.contentType }} · {{ formatSize(a.size) }}{{ a.contentId ? ' · inline' : '' }}</span>
+              </span>
+            </a>
           </li>
         }
       </ul>
@@ -50,15 +77,17 @@
     }
   </header>
 
-  <div class="tabs" role="tablist">
-    @if (m.hasHtml) {
-      <button type="button" role="tab" [attr.aria-selected]="tab() === 'html'" (click)="tab.set('html')">HTML</button>
-    }
-    <button type="button" role="tab" [attr.aria-selected]="tab() === 'text'" (click)="tab.set('text')">Text</button>
-    <button type="button" role="tab" [attr.aria-selected]="tab() === 'headers'" (click)="tab.set('headers')">
-      Headers
-    </button>
-    <button type="button" role="tab" [attr.aria-selected]="tab() === 'raw'" (click)="tab.set('raw')">Raw</button>
+  <div class="toolbar">
+    <div class="tabs" role="tablist">
+      @if (m.hasHtml) {
+        <button type="button" role="tab" [attr.aria-selected]="tab() === 'html'" (click)="tab.set('html')">HTML</button>
+      }
+      <button type="button" role="tab" [attr.aria-selected]="tab() === 'text'" (click)="tab.set('text')">Text</button>
+      <button type="button" role="tab" [attr.aria-selected]="tab() === 'headers'" (click)="tab.set('headers')">
+        Headers
+      </button>
+      <button type="button" role="tab" [attr.aria-selected]="tab() === 'raw'" (click)="tab.set('raw')">Raw</button>
+    </div>
   </div>
 
   <div class="panel" role="tabpanel">
@@ -95,7 +124,15 @@
     }
   </div>
 } @else if (notFound()) {
-  <div class="placeholder"><p>This message no longer exists.</p></div>
+  <div class="placeholder">
+    <span class="badge">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 7h16M10 11v6m4-6v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7" />
+      </svg>
+    </span>
+    <p class="title">This message no longer exists.</p>
+    <p class="hint">It was deleted, maybe in another tab.</p>
+  </div>
 } @else if (detail.error()) {
   <div class="placeholder"><p>Could not load this message.</p></div>
 } @else {

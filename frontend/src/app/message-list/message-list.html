@@ -1,4 +1,8 @@
 <div class="search">
+  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="11" cy="11" r="6.5" />
+    <path d="m16 16 4 4" />
+  </svg>
   <input
     #search
     type="search"
@@ -15,13 +19,19 @@
 
 <nav aria-label="Messages">
   @for (message of filtered(); track message.id) {
+    @let from = message.from || message.envelopeFrom || '';
     <a class="item" [routerLink]="['/messages', message.id]" routerLinkActive="selected" ariaCurrentWhenActive="page">
-      <span class="line">
-        <span class="from">{{ message.from || message.envelopeFrom || '(unknown sender)' }}</span>
-        <time [attr.datetime]="message.received">{{ message.received | date: 'd MMM, HH:mm:ss' }}</time>
+      <app-avatar [address]="from" />
+      <span class="body">
+        <span class="line">
+          <span class="from" [title]="from">{{ senderName(from) }}</span>
+          <time [attr.datetime]="message.received" [title]="message.received | date: 'medium'">
+            {{ message.received | date: (isToday(message.received) ? 'HH:mm:ss' : 'd MMM, HH:mm') }}
+          </time>
+        </span>
+        <span class="subject" [class.none]="!message.subject">{{ message.subject || '(no subject)' }}</span>
+        <span class="to">To: {{ (message.to.length ? message.to : message.envelopeTo).join(', ') }}</span>
       </span>
-      <span class="subject" [class.none]="!message.subject">{{ message.subject || '(no subject)' }}</span>
-      <span class="to">To: {{ (message.to.length ? message.to : message.envelopeTo).join(', ') }}</span>
     </a>
   } @empty {
     <div class="empty">
