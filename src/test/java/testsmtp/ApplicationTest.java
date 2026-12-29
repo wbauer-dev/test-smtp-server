@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -17,7 +19,11 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
@@ -70,6 +76,7 @@ class ApplicationTest {
         Matcher id = Pattern.compile("\"id\":\"([^\"]+)\"").matcher(list);
         assertTrue(id.find(), list);
 
+        assertEquals(200, get("/api/messages/" + id.group(1)).statusCode());
         HttpResponse<String> html = get("/api/messages/" + id.group(1) + "/html");
         assertEquals(200, html.statusCode());
         assertTrue(html.headers().firstValue("Content-Security-Policy").orElse("").startsWith("sandbox "));
@@ -83,6 +90,30 @@ class ApplicationTest {
                 HttpResponse.BodyHandlers.ofString());
         assertEquals(204, deleted.statusCode());
         assertEquals("[]", get("/api/messages").body());
+    }
+
+    /** Windows refuses while another program has the file open; here a read-only directory stands in. */
+    @Test
+    void saysWhyAMessageCannotBeDeleted() throws Exception {
+        assumeTrue(Files.getFileStore(mails).supportsFileAttributeView("posix"), "needs POSIX permissions");
+        sendMail(smtp.status().port(), "Subject: Locked\r\n\r\nHello");
+        Matcher id = Pattern.compile("\"id\":\"([^\"]+)\"").matcher(get("/api/messages").body());
+        assertTrue(id.find());
+
+        Set<PosixFilePermission> permissions = Files.getPosixFilePermissions(mails);
+        Files.setPosixFilePermissions(mails, PosixFilePermissions.fromString("r-xr-xr-x"));
+        try {
+            assumeFalse(Files.isWritable(mails), "permissions do not apply, e.g. when running as root");
+            HttpResponse<String> response = http.send(
+                    HttpRequest.newBuilder(uri("/api/messages/" + id.group(1))).DELETE().build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertEquals(409, response.statusCode());
+            assertTrue(response.body().contains("\"title\":\"Message could not be deleted\""), response.body());
+            assertTrue(response.body().contains("\"detail\":\"" + mails.resolve(id.group(1) + ".eml") + ": access denied\""),
+                    response.body());
+        } finally {
+            Files.setPosixFilePermissions(mails, permissions);
+        }
     }
 
     @Test
