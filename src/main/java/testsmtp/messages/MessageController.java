@@ -2,13 +2,17 @@ package testsmtp.messages;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.FileSystemException;
 import java.util.List;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -84,19 +88,40 @@ class MessageController {
     }
 
     @DeleteMapping("/messages/{id}")
-    ResponseEntity<Void> delete(@PathVariable String id) throws IOException {
-        if (!messages.delete(id)) {
-            return ResponseEntity.notFound().build();
+    ResponseEntity<?> delete(@PathVariable String id) throws IOException {
+        try {
+            if (!messages.delete(id)) {
+                return ResponseEntity.notFound().build();
+            }
+        } catch (FileSystemException e) {
+            return cannotDelete(e);
         }
         events.messagesChanged();
         return ResponseEntity.noContent().build();
     }
 
     @DeleteMapping("/messages")
-    ResponseEntity<Void> deleteAll() throws IOException {
-        messages.deleteAll();
+    ResponseEntity<?> deleteAll() throws IOException {
+        try {
+            messages.deleteAll();
+        } catch (FileSystemException e) {
+            events.messagesChanged(); // the messages before it are gone
+            return cannotDelete(e);
+        }
         events.messagesChanged();
         return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * Says which file could not be deleted and why, e.g. on Windows while another program has it
+     * open: "The process cannot access the file because it is being used by another process".
+     */
+    private static ResponseEntity<ProblemDetail> cannotDelete(FileSystemException e) {
+        String reason = e.getReason() != null ? e.getReason()
+                : e instanceof AccessDeniedException ? "access denied" : e.getClass().getSimpleName();
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getFile() + ": " + reason);
+        problem.setTitle("Message could not be deleted");
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(problem);
     }
 
     private static ResponseEntity<byte[]> download(MessageRepository.Content content) {

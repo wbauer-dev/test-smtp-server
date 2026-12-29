@@ -91,6 +91,26 @@ jobs:
           path: ${{ runner.temp }}/package/
           if-no-files-found: error
 
+  # Windows cannot delete a file that is still open; Linux can. So a message file left open
+  # after reading only makes the tests that delete messages fail here. Backend tests only:
+  # the frontend does not depend on the operating system.
+  windows:
+    name: Test on Windows
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Test
+        shell: bash
+        run: mvn -B -ntp test -Dskip.npm -Dskip.installnodenpm -Daether.connector.http.retryHandler.count=8
+
   # Build artifacts can only be downloaded with a GitHub login, release files by anyone.
   # A version tag (v*) gets its own release; every push to main replaces the file in the
   # "latest-main" pre-release. Both use the same file name, so these links stay stable:
@@ -98,7 +118,7 @@ jobs:
   #   .../releases/download/latest-main/test-smtp-server.zip  newest build of main
   publish:
     name: Publish release
-    needs: build
+    needs: [build, windows]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
